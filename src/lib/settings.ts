@@ -9,10 +9,19 @@ export interface Settings {
   name: string;
   /** The "Install Magpie" banner on the library was closed. */
   installDismissed: boolean;
+  /** Optional Magpie Plus / self-hosted Cloud Unpack API URL for server-side video/link extraction. */
+  unpackApiUrl: string;
 }
 
 const KEY = 'magpie:settings';
-const DEFAULTS: Settings = { previews: true, theme: 'system', onboarded: false, name: '', installDismissed: false };
+const DEFAULTS: Settings = {
+  previews: true,
+  theme: 'system',
+  onboarded: false,
+  name: '',
+  installDismissed: false,
+  unpackApiUrl: '',
+};
 
 let current: Settings = load();
 const listeners = new Set<() => void>();

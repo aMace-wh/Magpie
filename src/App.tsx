@@ -18,6 +18,7 @@ import { ImportFileView, ImportScreen, ReceiveView } from './screens/ImportScree
 import { ItemScreen } from './screens/ItemScreen';
 import { JournalScreen } from './screens/JournalScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { ShoppingListScreen } from './screens/ShoppingListScreen';
 import './screens/screens.css';
 
 // The map pulls in Leaflet, so it's loaded on first visit.
@@ -78,7 +79,7 @@ function useTheme() {
 }
 
 const TABS = [
-  { path: '/', label: 'Library', icon: House, match: (r: Route) => r.name === 'home' || r.name === 'item' },
+  { path: '/', label: 'Library', icon: House, match: (r: Route) => r.name === 'home' || r.name === 'item' || r.name === 'shopping' },
   { path: '/collections', label: 'Collections', icon: LayoutGrid, match: (r: Route) => r.name === 'collections' || r.name === 'collection' },
   { path: '/map', label: 'Map', icon: MapIcon, match: (r: Route) => r.name === 'map' },
   { path: '/journal', label: 'Journal', icon: BookOpen, match: (r: Route) => r.name === 'journal' },
@@ -125,6 +126,9 @@ export function App() {
       break;
     case 'journal':
       screen = <JournalScreen />;
+      break;
+    case 'shopping':
+      screen = <ShoppingListScreen />;
       break;
     case 'item':
       screen = <ItemScreen key={route.id} id={route.id} />;

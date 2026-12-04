@@ -3,7 +3,7 @@ import { buildItem, db, uniqueTags } from './db';
 import { uid } from './id';
 import { mergePlaceDetails } from './location';
 import { getDeviceId, isWhenEnd, isWhenString, normalizePayload, shortHash, type SharedCollection, type SharedItemV2, type SharedPayloadV2 } from './share';
-import { COLLECTION_COLORS, EDITED_FIELDS, ITEM_TYPES, TYPE_INFO, type Collection, type Item, type ItemType, type Place, type SharedFrom, type When } from './types';
+import { COLLECTION_COLORS, EDITED_FIELDS, ITEM_TYPES, TYPE_INFO, type ActionPlan, type Collection, type Item, type ItemType, type Place, type PlanKind, type PlanStep, type SharedFrom, type When } from './types';
 
 function safeLink(raw: unknown): string | undefined {
   if (typeof raw === 'string' && raw.startsWith('geo:')) return normalizeUrl(raw);
@@ -105,6 +105,43 @@ function safeTags(raw: unknown): string[] {
 
 function safeRating(raw: unknown): number | undefined {
   return typeof raw === 'number' && Number.isFinite(raw) ? Math.min(5, Math.max(1, Math.round(raw))) : undefined;
+}
+
+const PLAN_KINDS: readonly PlanKind[] = ['recipe', 'workout', 'checklist'];
+
+function safePlanSteps(raw: unknown): PlanStep[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PlanStep[] = [];
+  for (const row of raw.slice(0, 100)) {
+    if (!row || typeof row !== 'object') continue;
+    const r = row as Record<string, unknown>;
+    const text = safeText(r.text, 300);
+    if (!text) continue;
+    const id = typeof r.id === 'string' && safeBackupId(r.id) ? r.id : uid();
+    const detail = safeText(r.detail, 80);
+    out.push({ id, text, done: r.done === true, ...(detail && { detail }) });
+  }
+  return out;
+}
+
+function safePlan(raw: unknown, now: number): ActionPlan | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const p = raw as Record<string, unknown>;
+  const kind = PLAN_KINDS.includes(p.kind as PlanKind) ? (p.kind as PlanKind) : 'checklist';
+  const supplies = safePlanSteps(p.supplies);
+  const steps = safePlanSteps(p.steps);
+  if (!supplies.length && !steps.length) return undefined;
+  const servings =
+    typeof p.servings === 'number' && Number.isFinite(p.servings) && p.servings >= 1 && p.servings <= 24 ? Math.round(p.servings) : undefined;
+  const duration = safeText(p.duration, 40);
+  return {
+    kind,
+    ...(servings && { servings }),
+    ...(duration && { duration }),
+    supplies,
+    steps,
+    unpackedAt: num(p.unpackedAt, now),
+  };
 }
 
 function num(raw: unknown, fallback: number): number {
@@ -751,6 +788,9 @@ export async function importBackup(raw: unknown): Promise<{ items: number; colle
       if (i.locatePending === true && !item.place) item.locatePending = true;
       // Why a save is still bare (the platform won't show the post), so it says so straight away.
       if (i.previewIssue === 'unavailable' && !item.image && !item.description && !item.siteName) item.previewIssue = 'unavailable';
+      const plan = safePlan(i.plan, now);
+      if (plan) item.plan = plan;
+      if (safeBackupId(i.parentId)) item.parentId = i.parentId;
       return item;
     });
   await db.transaction('rw', db.items, db.collections, async () => {

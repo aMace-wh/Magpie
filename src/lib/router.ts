@@ -47,6 +47,7 @@ export type Route =
   | { name: 'collection'; id: string }
   | { name: 'map' }
   | { name: 'journal' }
+  | { name: 'shopping' }
   | { name: 'item'; id: string }
   | { name: 'settings' }
   | { name: 'import'; payload: string }
@@ -79,6 +80,8 @@ export function parseRoute(path: string): Route {
       return { name: 'map' };
     case 'journal':
       return { name: 'journal' };
+    case 'shopping':
+      return { name: 'shopping' };
     case 'item':
       return { name: 'item', id: decode(b) };
     case 'settings':

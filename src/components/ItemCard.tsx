@@ -1,4 +1,4 @@
-import { Check, MapPin } from 'lucide-react';
+import { Check, ListChecks, MapPin } from 'lucide-react';
 import { memo, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { hostOf, sourceLabel } from '../lib/classify';
 import { cardsToRender } from '../lib/filter';
@@ -39,6 +39,13 @@ export const ItemCard = memo(function ItemCard({ item }: CardProps) {
   const from = sourceLabel(item.source) ?? item.siteName ?? hostOf(item.url);
   const spot = useMemo(() => placeShort(item.place), [item.place]);
   const friend = item.from ? item.from.name?.trim() || 'a friend' : undefined;
+  const planProgress = useMemo(() => {
+    if (!item.plan) return undefined;
+    const total = item.plan.supplies.length + item.plan.steps.length;
+    if (!total) return undefined;
+    const done = item.plan.supplies.filter((s) => s.done).length + item.plan.steps.filter((s) => s.done).length;
+    return { done, total };
+  }, [item.plan]);
   const thumbRef = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
 
@@ -81,6 +88,12 @@ export const ItemCard = memo(function ItemCard({ item }: CardProps) {
       <div className="card-body">
         <h3 className="card-title">{item.title}</h3>
         {item.when && <WhenBadge when={item.when} />}
+        {planProgress && (
+          <span className={`card-plan-pill${planProgress.done === planProgress.total ? ' done' : ''}`}>
+            <ListChecks size={12} aria-hidden />
+            {planProgress.done > 0 ? `${planProgress.done}/${planProgress.total}` : `${planProgress.total} unpacked`}
+          </span>
+        )}
         <OriginalSnippet item={item} lines={2} />
         <div className="card-meta">
           {spot ? (

@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   CalendarPlus,
   ChevronRight,
+  Cloud,
   Copy,
   Download,
   FileInput,
@@ -35,6 +36,7 @@ import { setSettings, useSettings, type Settings } from '../lib/settings';
 import { parseShareInput } from '../lib/share';
 import { copyText } from '../lib/shareSheet';
 import { exportBackup, importBackup } from '../lib/transfer';
+import { getCloudUnpackUsage } from '../lib/unpackCloud';
 
 export function SettingsScreen() {
   const toast = useToast();
@@ -46,6 +48,8 @@ export function SettingsScreen() {
   const [sharing, setSharing] = useState(false);
   const nameId = useId();
   const linkId = useId();
+  const unpackUrlId = useId();
+  const cloudUsage = getCloudUnpackUsage();
   const items = useLiveQuery(() => db.items.orderBy('createdAt').reverse().toArray(), []);
   const collections = useLiveQuery(() => db.collections.toArray(), []);
   const events = useMemo(() => (items ?? []).map(calendarEventFromItem).filter((e): e is CalendarEvent => !!e), [items]);
@@ -277,6 +281,32 @@ export function SettingsScreen() {
             aria-label="Link previews and place details"
             onClick={() => setSettings({ previews: !settings.previews })}
           />
+        </div>
+        <div className="setting setting-field">
+          <Cloud size={20} aria-hidden />
+          <div className="grow">
+            <label className="t" htmlFor={unpackUrlId}>
+              Cloud Unpack endpoint (optional)
+            </label>
+            <div className="s" id={`${unpackUrlId}-hint`}>
+              Offline Unpack always runs free on your device. Add a Magpie Plus or self-hosted Unpack URL to extract recipes and
+              multi-spot guides straight from login-walled videos ({cloudUsage.used}/{cloudUsage.limit} used this month).
+            </div>
+            <input
+              id={unpackUrlId}
+              className="input"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="https://unpack.example.com/v1/unpack"
+              aria-describedby={`${unpackUrlId}-hint`}
+              value={settings.unpackApiUrl}
+              onChange={(e) => setSettings({ unpackApiUrl: e.target.value })}
+              onBlur={(e) => setSettings({ unpackApiUrl: e.target.value.trim() })}
+            />
+          </div>
         </div>
       </div>
 

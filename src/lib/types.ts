@@ -36,6 +36,31 @@ export interface When {
   source?: string;
 }
 
+export type PlanKind = 'recipe' | 'workout' | 'checklist';
+
+export interface PlanStep {
+  id: string;
+  text: string;
+  done: boolean;
+  /** Optional quantity ("200g", "2 tbsp") or workout set/duration ("3 × 12", "45 sec"). */
+  detail?: string;
+}
+
+/** Structured, offline-usable plan unpacked from a save (ingredients + steps, workout routine, or checklist). */
+export interface ActionPlan {
+  kind: PlanKind;
+  /** Base servings for recipes, used for live 0.5× / 1× / 2× / 3× ingredient scaling. */
+  servings?: number;
+  /** Optional total prep/cook or workout time, e.g. "20 min". */
+  duration?: string;
+  /** Ingredients (recipes) or gear/materials — also feeds the cross-recipe Shopping List. */
+  supplies: PlanStep[];
+  /** Numbered steps, exercises or tasks. */
+  steps: PlanStep[];
+  /** Timestamp when the plan was unpacked or last rebuilt. */
+  unpackedAt: number;
+}
+
 /** Fields of a save the automatic analysis fills in, until the user sets them. */
 export type EditedField = 'title' | 'type' | 'when' | 'place' | 'tags';
 
@@ -91,6 +116,10 @@ export interface Item {
   locatePending?: boolean;
   /** The platform showed the preview service an error page or sent it elsewhere: the post isn't public to it. */
   previewIssue?: 'unavailable';
+  /** Structured checklist/recipe/workout plan unpacked from this save so you can actually do it offline. */
+  plan?: ActionPlan;
+  /** When this save was split out of a multi-spot guide/post, the original save's id. */
+  parentId?: string;
   from?: SharedFrom;
   createdAt: number;
   updatedAt: number;

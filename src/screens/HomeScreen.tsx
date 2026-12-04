@@ -1,4 +1,4 @@
-import { Gift, Plus, Search, Settings, Share2, Sparkles } from 'lucide-react';
+import { Gift, Plus, Search, Settings, Share2, ShoppingBasket, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { DbStatus, Loading } from '../components/DbStatus';
 import { Filters } from '../components/Filters';
@@ -19,6 +19,7 @@ import { useLiveQuery } from '../lib/live';
 import { navigate } from '../lib/router';
 import { addSampleData } from '../lib/samples';
 import type { Item } from '../lib/types';
+import { buildShoppingList } from '../lib/unpack';
 import { compareWhen, whenStatus } from '../lib/when';
 
 const COMING_UP_MAX = 10;
@@ -44,6 +45,8 @@ export function HomeScreen({ onAdd }: { onAdd: () => void }) {
   const upcoming = useMemo(() => comingUp(items ?? [], new Date(Math.max(clockNow(), hour * 3600000))), [items, hour]);
   const showUpcoming = upcoming.length > 0 && !isFiltering(filter) && filter.status !== 'done';
   const hasItems = !!items?.length;
+  const shopping = useMemo(() => buildShoppingList(items ?? []), [items]);
+  const shoppingLeft = useMemo(() => shopping.filter((e) => !e.done).length, [shopping]);
 
   return (
     <>
@@ -52,6 +55,17 @@ export function HomeScreen({ onAdd }: { onAdd: () => void }) {
           <img src="pwa-192.png" alt="" />
           Magpie
         </h1>
+        {shopping.length > 0 && (
+          <button
+            className="icon-btn shopping-nav-btn"
+            aria-label={shoppingLeft ? `Shopping list (${shoppingLeft} left)` : 'Shopping list'}
+            title="Shopping list"
+            onClick={() => navigate('/shopping')}
+          >
+            <ShoppingBasket size={19} />
+            {shoppingLeft > 0 && <span className="shopping-nav-badge">{shoppingLeft}</span>}
+          </button>
+        )}
         {hasItems && (
           <button className="icon-btn" aria-label="Share my library" title="Share my library" onClick={() => setSharing(true)}>
             <Share2 size={19} />

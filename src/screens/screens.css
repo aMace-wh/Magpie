@@ -487,3 +487,174 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------------------------------------------ Unpack & Shopping list */
+
+.unpack-cta {
+  margin: 12px 0 4px;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.unpack-cta:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.item-parent {
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.card-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.card-plan-pill.done {
+  background: var(--done-soft);
+  color: var(--done);
+}
+
+.unpacked-spots {
+  margin: 14px 0 4px;
+  padding: 14px;
+}
+
+.unpacked-spots-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.unpacked-spots-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.unpacked-spots-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.unpacked-spot-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+}
+
+.unpacked-spot-btn:hover {
+  background: var(--surface-3);
+}
+
+.unpacked-spot-btn .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.unpacked-spot-btn .t {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.unpacked-spot-btn .s {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shopping-nav-btn {
+  position: relative;
+}
+
+.shopping-nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+}
+
+.shopping-wrap {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.shopping-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shopping-summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shopping-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.shopping-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.shopping-ref-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.shopping-ref-link:hover {
+  color: var(--accent);
+}

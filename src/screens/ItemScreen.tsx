@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CalendarPlus,
   Check,
+  ChevronRight,
   Download,
   ExternalLink,
   MapPin,
@@ -10,12 +11,14 @@ import {
   Pencil,
   RefreshCw,
   Share2,
+  Sparkles,
   Trash2,
   Undo2,
   Users,
   Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActionPlanCard } from '../components/ActionPlanCard';
 import { Ago } from '../components/Ago';
 import { EditableText } from '../components/EditableText';
 import { MiniMap } from '../components/LazyMiniMap';
@@ -28,6 +31,7 @@ import { Stars } from '../components/Stars';
 import { TagInput } from '../components/TagInput';
 import { Thumb } from '../components/Thumb';
 import { useToast } from '../components/Toast';
+import { UnpackSheet } from '../components/UnpackSheet';
 import { WhenBadge } from '../components/WhenBadge';
 import { WhenEditor } from '../components/WhenEditor';
 import { calendarEventFromItem, downloadIcs, googleCalendarUrl, icsFileName, toIcs } from '../lib/calendar';
@@ -36,7 +40,7 @@ import { allTags, db, deleteItem, markTodo, toggleItemInCollection, updateItem }
 import { authorOf, embedFor, originalTextOf } from '../lib/embed';
 import { analyzeNote, enrichItem, REFRESH_OPTIONS } from '../lib/enrich';
 import { useClock } from '../lib/clock';
-import { dayLabel } from '../lib/format';
+import { dayLabel, plural } from '../lib/format';
 import { directionsLink } from '../lib/geo';
 import { useLiveQuery } from '../lib/live';
 import { flagEmoji, placeCountryCode, placeLabel } from '../lib/location';
@@ -45,6 +49,7 @@ import { goBack, navigate } from '../lib/router';
 import { useSettings } from '../lib/settings';
 import { matchesRules } from '../lib/smart';
 import { ITEM_TYPES, TYPE_INFO, type Item, type ItemType, type When } from '../lib/types';
+import { unpackItem } from '../lib/unpack';
 import { findWhen, formatWhen, relativeWhen } from '../lib/when';
 
 /** "tomorrow", "on now", "ended": where a dated save stands, kept current by the shared clock. */
@@ -76,10 +81,13 @@ export function ItemScreen({ id }: { id: string }) {
   const item = useLiveQuery(async () => (await db.items.get(id)) ?? null, [id]);
   const collections = useLiveQuery(() => db.collections.orderBy('createdAt').toArray(), []) ?? [];
   const tags = useLiveQuery(() => allTags(), []) ?? [];
+  const splitChildren = useLiveQuery(() => db.items.filter((i) => i.parentId === id).toArray(), [id]) ?? [];
+  const parentItem = useLiveQuery(async () => (item?.parentId ? (await db.items.get(item.parentId)) ?? null : null), [item?.parentId]);
   const [reviewing, setReviewing] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [dating, setDating] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [unpacking, setUnpacking] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const slowRefresh = useSlow(refreshing);
   // The last refresh: leaving the save cancels whatever it's still fetching.
@@ -93,6 +101,31 @@ export function ItemScreen({ id }: { id: string }) {
     const text = [item?.title, item?.note, item?.sharedText, item?.description].filter(Boolean).join('\n');
     return text ? findWhen(text)?.when : undefined;
   }, [item?.title, item?.note, item?.sharedText, item?.description]);
+
+  // Quick offline preview of what Unpack can extract from this save, for the CTA label.
+  const unpackHint = useMemo(() => {
+    if (!item || item.plan) return undefined;
+    const draft = unpackItem(item);
+    if (draft.recommended === 'spots' && draft.spots.length >= 2) {
+      return `Split into ${plural(draft.spots.length, 'map place')}`;
+    }
+    if (draft.plan) {
+      if (draft.plan.kind === 'recipe' && (draft.plan.supplies.length || draft.plan.steps.length)) {
+        const parts = [
+          draft.plan.supplies.length ? plural(draft.plan.supplies.length, 'ingredient') : '',
+          draft.plan.steps.length ? plural(draft.plan.steps.length, 'step') : '',
+        ].filter(Boolean);
+        return `Unpack recipe (${parts.join(' · ')})`;
+      }
+      if (draft.plan.kind === 'workout' && draft.plan.steps.length) {
+        return `Unpack workout (${plural(draft.plan.steps.length, 'exercise')})`;
+      }
+      if (draft.plan.steps.length >= 2) {
+        return `Unpack checklist (${plural(draft.plan.steps.length, 'step')})`;
+      }
+    }
+    return 'Unpack into checklist or places';
+  }, [item]);
 
   if (item === undefined) {
     return slowLoad ? (
@@ -219,6 +252,16 @@ export function ItemScreen({ id }: { id: string }) {
             <span>Shared by {friend}</span>
           </span>
         )}
+        {parentItem && (
+          <button
+            type="button"
+            className="pill item-parent"
+            onClick={() => navigate(`/item/${encodeURIComponent(parentItem.id)}`)}
+          >
+            <Sparkles size={12} aria-hidden />
+            <span>From {parentItem.title}</span>
+          </button>
+        )}
       </div>
 
       {href && (
@@ -254,6 +297,47 @@ export function ItemScreen({ id }: { id: string }) {
 
       <OriginalPreview item={item} />
       <WalledNote item={item} />
+
+      {item.plan ? (
+        <ActionPlanCard item={item} plan={item.plan} onReunpack={() => setUnpacking(true)} onMarkDone={() => setReviewing(true)} />
+      ) : (
+        <button type="button" className="btn block outline unpack-cta" onClick={() => setUnpacking(true)}>
+          <Sparkles size={17} aria-hidden /> {unpackHint ?? 'Unpack'}
+        </button>
+      )}
+
+      {splitChildren.length > 0 && (
+        <section className="panel unpacked-spots" aria-label="Unpacked places">
+          <div className="unpacked-spots-head">
+            <strong>
+              <MapPin size={15} aria-hidden /> Unpacked places ({splitChildren.length})
+            </strong>
+            <button type="button" className="link-btn" style={{ fontSize: 13 }} onClick={() => navigate('/map')}>
+              View map
+            </button>
+          </div>
+          <ul className="unpacked-spots-list">
+            {splitChildren.map((child) => (
+              <li key={child.id}>
+                <button
+                  type="button"
+                  className="unpacked-spot-btn"
+                  onClick={() => navigate(`/item/${encodeURIComponent(child.id)}`)}
+                >
+                  <span aria-hidden>{child.place ? flagEmoji(placeCountryCode(child.place), '📍') : '📍'}</span>
+                  <span className="grow">
+                    <span className="t">{child.title}</span>
+                    <span className="s">
+                      {child.place ? placeLabel(child.place) || 'Pinned on map' : child.locatePending ? 'Locating…' : child.note || 'Place save'}
+                    </span>
+                  </span>
+                  <ChevronRight size={16} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <h2 className="section-title">When</h2>
       {calEvent ? (
@@ -386,6 +470,7 @@ export function ItemScreen({ id }: { id: string }) {
         onClose={() => setDating(false)}
       />
       <ShareSheet open={sharing} onClose={() => setSharing(false)} target={{ kind: 'item', item }} />
+      <UnpackSheet item={item} open={unpacking} onClose={() => setUnpacking(false)} />
     </div>
   );
 }
