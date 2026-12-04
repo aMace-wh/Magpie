@@ -538,4 +538,23 @@ describe('useThumb / useThumbSrc', () => {
     expect(render({ id: 'x', image: undefined })).toEqual({ src: null, waiting: false, best: null });
     expect(render({ id: 'y', image: 'javascript:alert(1)' })).toEqual({ src: null, waiting: false, best: null });
   });
+
+  it('never returns remote image URLs when link previews are disabled, while still showing local copies', async () => {
+    const local = await save(plainImage(1));
+    const remote = await save(plainImage(2));
+    await keepThumb(local.id, plainImage(1));
+    await preloadThumbs([local.id, remote.id]);
+    setSettings({ previews: false });
+    try {
+      const htmlRemote = renderToStaticMarkup(createElement(Probe, { item: remote }));
+      const outRemote = JSON.parse(htmlRemote.replace(/^<pre>|<\/pre>$/g, '').replace(/&quot;/g, '"'));
+      expect(outRemote).toEqual({ src: null, waiting: false, best: null, link: null });
+      const htmlLocal = renderToStaticMarkup(createElement(Probe, { item: local }));
+      const outLocal = JSON.parse(htmlLocal.replace(/^<pre>|<\/pre>$/g, '').replace(/&quot;/g, '"'));
+      expect(outLocal.src).toMatch(/^blob:/);
+      expect(outLocal.link).toBeNull();
+    } finally {
+      setSettings({ previews: true });
+    }
+  });
 });

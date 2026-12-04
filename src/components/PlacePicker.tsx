@@ -4,6 +4,7 @@ import { parseLatLng, parsePlaceFromUrl } from '../lib/classify';
 import { db, updateItem } from '../lib/db';
 import { currentPosition, holdBackgroundLookups, searchPlaces, type GeoResult } from '../lib/geo';
 import { extractLocationHints, flagEmoji, mergePlaceDetails, needsDetails, placeLabel, resolvePlaceDetails } from '../lib/location';
+import { getSettings } from '../lib/settings';
 import type { Item, Place } from '../lib/types';
 import { MiniMap } from './LazyMiniMap';
 import { Sheet } from './Sheet';
@@ -38,11 +39,17 @@ const isAbort = (e: unknown) => (e as Error | undefined)?.name === 'AbortError';
 
 /** Fills in city / country after saving, if the lookup didn't finish before the sheet closed. */
 async function backfillDetails(id: string, place: Place): Promise<void> {
+  if (!getSettings().previews) return;
   const full = await resolvePlaceDetails(place);
   if (full === place) return;
-  const current = (await db.items.get(id))?.place;
-  // Only if the location hasn't been changed again in the meantime.
-  if (current && current.lat === place.lat && current.lng === place.lng) await updateItem(id, { place: full });
+  await db.transaction('rw', db.items, async () => {
+    const current = (await db.items.get(id))?.place;
+    // Only if the location hasn't been changed again in the meantime.
+    if (current && current.lat === place.lat && current.lng === place.lng) {
+      const merged = mergePlaceDetails(current, full);
+      if (merged !== current) await db.items.update(id, { place: merged, updatedAt: Date.now() });
+    }
+  });
 }
 
 /** Set or change an item's location: search, current position, or paste coordinates / a maps link. */
@@ -70,7 +77,7 @@ export function PlacePicker({ item, open, onClose }: { item: Item; open: boolean
   );
 
   const fillDetails = async (place: Place, seq: number) => {
-    if (!needsDetails(place)) return;
+    if (!getSettings().previews || !needsDetails(place)) return;
     const ctrl = new AbortController();
     resolveCtrl.current = ctrl;
     setResolving(true);

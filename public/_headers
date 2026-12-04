@@ -1,6 +1,12 @@
 # Response headers for Netlify and Cloudflare Pages (GitHub Pages ignores this file).
 # The service worker and manifest must be re-checked on every visit so updates arrive promptly;
 # built assets have content hashes in their names and never change.
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; connect-src 'self' https: http:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.tiktok.com https://www.instagram.com https://platform.twitter.com https://www.threads.com https://open.spotify.com https://embed.music.apple.com https://w.soundcloud.com https://embed.reddit.com https://assets.pinterest.com https://www.facebook.com https://www.dailymotion.com https://www.loom.com https://player.twitch.tv https://clips.twitch.tv; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 /sw.js
   Cache-Control: no-cache
 /manifest.webmanifest

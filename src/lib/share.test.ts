@@ -513,8 +513,31 @@ describe('privacy and safety of what goes out', () => {
     const [s] = shareItem(reel).items;
     expect(s.u).toBe('https://www.instagram.com/reel/x/');
     expect(s.x).toBe('So good! https://www.instagram.com/reel/x/. Also https://youtu.be/abc?t=42');
+    const withDesc = buildItem({ title: 'D', type: 'link', description: 'See https://a.example/p?fbclid=TRACK' });
+    expect(shareItem(withDesc).items[0].ds).toBe('See https://a.example/p');
     const clean = buildItem({ title: 'Clean', type: 'link', url: 'https://example.com/a?b=1&c=%20', sharedText: 'see https://example.com/a?b=1' });
     expect(shareItem(clean).items[0]).toMatchObject({ u: 'https://example.com/a?b=1&c=%20', x: 'see https://example.com/a?b=1' });
+  });
+
+  it('bounds excessive empty collections in backups and rejects unsafe collection keys', () => {
+    const emptyCols = Array.from({ length: 5000 }, (_, i) => ({ id: `e${i}`, name: `Empty ${i}`, kind: 'manual' }));
+    const p = backupToPayload({ app: 'magpie', items: [fado()], collections: emptyCols });
+    expect(p.items).toHaveLength(1);
+    const bad = normalizePayload({
+      v: 2,
+      kind: 'library',
+      shareId: 'l:test',
+      items: [{ t: 'link', n: 'X', u: 'https://example.com', c: ['__proto__', 'constructor', 'toString', '_', '0'] }],
+      collections: [
+        { key: '__proto__', name: 'P' },
+        { key: 'constructor', name: 'C' },
+        { key: 'toString', name: 'T' },
+        { key: '_', name: 'L' },
+        { key: '0', name: 'Safe' },
+      ],
+    });
+    expect(bad.collections?.map((c) => c.key)).toEqual(['0']);
+    expect(bad.items[0].c).toEqual(['0']);
   });
 
   it('gives saves without a link a short key, so they are recognised in the same friend’s other shares', () => {

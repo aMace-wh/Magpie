@@ -862,3 +862,24 @@ describe('English travel, visiting and reading words', () => {
     expect(r.confidence).not.toBe('low');
   });
 });
+
+describe('parsePlaceFromUrl & stripTracking edge cases', () => {
+  it('does not crash on URLs with malformed percent sequences', () => {
+    expect(() => parsePlaceFromUrl('https://example.com/100%-pure-pasta')).not.toThrow();
+    expect(() => parsePlaceFromUrl('https://example.com/truncated-%E4%B8')).not.toThrow();
+    expect(() => parsePlaceFromUrl('geo:51.5,-0.1%ZZ')).not.toThrow();
+    expect(() => classify({ text: 'https://example.com/promo-50%-off' })).not.toThrow();
+  });
+
+  it('rejects out-of-range coordinates in URL paths and hashes', () => {
+    expect(parsePlaceFromUrl('https://www.google.com/maps/@999.5,500.2,15z').place).toBeUndefined();
+    expect(parsePlaceFromUrl('https://www.google.com/maps/place/x/!3d95.1!4d10.2').place).toBeUndefined();
+    expect(parsePlaceFromUrl('https://www.openstreetmap.org/#map=16/91.5/-200.1').place).toBeUndefined();
+  });
+
+  it('strips tracking params from bare www. URLs inside text', () => {
+    expect(stripTrackingInText('Watch www.instagram.com/reel/AbC123/?igsh=SECRET today')).toBe(
+      'Watch www.instagram.com/reel/AbC123/ today',
+    );
+  });
+});

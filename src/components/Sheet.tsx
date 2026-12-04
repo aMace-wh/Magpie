@@ -13,6 +13,7 @@ interface Props {
 /** Bottom sheet on phones, centred dialog on larger screens. Built on <dialog> for focus + Esc handling. */
 export function Sheet({ open, title, onClose, children, footer }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdropDown = useRef(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -36,9 +37,13 @@ export function Sheet({ open, title, onClose, children, footer }: Props) {
         e.preventDefault();
         onClose();
       }}
+      onPointerDown={(e) => {
+        backdropDown.current = e.target === ref.current;
+      }}
       onClick={(e) => {
-        // Clicking the backdrop (the dialog element itself) closes it.
-        if (e.target === ref.current) onClose();
+        // Only close if the press both started and ended on the backdrop (prevents closing on text-selection drag).
+        if (e.target === ref.current && backdropDown.current) onClose();
+        backdropDown.current = false;
       }}
     >
       {open && (

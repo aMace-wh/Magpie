@@ -1,5 +1,5 @@
 import { Check, MapPin } from 'lucide-react';
-import { memo, startTransition, useEffect, useMemo, useState } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { hostOf, sourceLabel } from '../lib/classify';
 import { cardsToRender } from '../lib/filter';
 import { countryName, flagEmoji, isAreaPlace, placeCity, placeCountryCode } from '../lib/location';
@@ -39,10 +39,28 @@ export const ItemCard = memo(function ItemCard({ item }: CardProps) {
   const from = sourceLabel(item.source) ?? item.siteName ?? hostOf(item.url);
   const spot = useMemo(() => placeShort(item.place), [item.place]);
   const friend = item.from ? item.from.name?.trim() || 'a friend' : undefined;
+  const thumbRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+
+  // Unmount off-screen thumbnails so thumbs.ts can release blob: URLs on large libraries.
+  useEffect(() => {
+    const el = thumbRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries[0]?.isIntersecting ?? false;
+        setNear(hit);
+      },
+      { rootMargin: '400px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   return (
-    <button className="card" onClick={() => navigate(`/item/${item.id}`)}>
-      <div className="thumb">
-        <Thumb item={item} />
+    <button className="card" onClick={() => navigate(`/item/${encodeURIComponent(item.id)}`)}>
+      <div className="thumb" ref={thumbRef}>
+        {near && <Thumb item={item} />}
         {(item.status === 'done' || friend) && (
           <span className="card-badges">
             {item.status === 'done' && (

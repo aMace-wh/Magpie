@@ -617,9 +617,9 @@ describe('OriginalPreview', () => {
     expect(out).toContain('is-bare');
     const music = html(createElement(OriginalPreview, { item: item({ url: 'https://music.youtube.com/watch?v=dQw4w9WgXcQ' }) }));
     expect(music).not.toContain('ytimg.com');
-    // An image the item already has (e.g. from a friend's share) is still shown.
+    // Remote images on an item (e.g. from a friend's share) are not fetched either while link previews are off.
     const own = html(createElement(OriginalPreview, { item: { ...yt, image: 'https://example.com/thumb.jpg' } }));
-    expect(own).toContain('src="https://example.com/thumb.jpg"');
+    expect(own).not.toContain('src="https://example.com/thumb.jpg"');
     expect(own).not.toContain('ytimg.com');
   });
 

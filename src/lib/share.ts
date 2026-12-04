@@ -128,7 +128,7 @@ function compactItem(item: Item, opts: ShareOptions, keys?: string[]): SharedIte
   else s.k = shortHash(item.id);
   // For a note the note *is* the content; otherwise it's personal.
   if (item.note && (opts.includePersonal || item.type === 'note')) s.d = item.note;
-  if (item.description) s.ds = item.description;
+  if (item.description) s.ds = stripTrackingInText(item.description);
   if (item.image) s.i = item.image;
   if (item.siteName) s.sn = item.siteName;
   if (item.tags.length) s.g = item.tags;
@@ -181,7 +181,8 @@ export function shareCollection(collection: Collection, items: Item[], opts: Sha
 function buildLibrary(items: Item[], collections: Collection[], opts: ShareOptions, shareId: string): SharedPayloadV2 {
   const keysByItem = new Map<string, string[]>();
   const refs: SharedCollectionRef[] = [];
-  for (const c of collections) {
+  // Cap scanned collections even when many are empty so a crafted backup cannot trigger O(collections * items) work.
+  for (const c of collections.slice(0, MAX_COLLECTIONS * 2)) {
     if (refs.length >= MAX_COLLECTIONS) break;
     const members = itemsInCollection(items, c);
     if (!members.length) continue; // empty collections would just be clutter for your friend
@@ -417,7 +418,9 @@ function cleanItem(raw: unknown, library: boolean): SharedItemV2 | undefined {
 
 const COLOR_RE = /^#[0-9a-f]{3,8}$/i;
 const SHARE_ID_RE = /^[A-Za-z0-9:_.-]{1,200}$/;
-const KEY_RE = /^[A-Za-z0-9_-]{1,24}$/;
+// Collection keys are base-36 indices ("0", "1", …); keep them short lowercase alphanumeric to prevent
+// collisions with LOOSE_KEY ("_") and Object.prototype keys ("__proto__", "constructor", "toString").
+const KEY_RE = /^[a-z0-9]{1,8}$/;
 /** A shortHash: save keys (SharedItemV2.k) and collection fingerprints (SharedCollectionRef.id). */
 const ITEM_KEY_RE = /^[a-z0-9]{1,13}$/;
 
@@ -437,12 +440,13 @@ export function normalizePayload(raw: unknown): SharedPayloadV2 {
   if (raw.v === 1) {
     if (typeof raw.name !== 'string' || !Array.isArray(raw.items)) throw new Error(NOT_A_SHARE);
     const items = raw.items.slice(0, MAX_ITEMS).map((i) => cleanItem(i, false)).filter((i): i is SharedItemV2 => !!i);
+    const name = clip(raw.name, 80) ?? 'Shared collection';
     const p: SharedPayloadV2 = {
       v: 2,
       kind: 'collection',
-      // v1 links carry no id: derive one from the content so opening the same link twice doesn't duplicate.
-      shareId: `v1:${shortHash(JSON.stringify(raw))}`,
-      name: clip(raw.name, 80) ?? 'Shared collection',
+      // v1 links carry no id: derive one from the bounded content so opening the same link twice doesn't duplicate.
+      shareId: `v1:${shortHash(JSON.stringify({ name, items }))}`,
+      name,
       items,
     };
     const emoji = clip(raw.emoji, 8);
@@ -461,7 +465,7 @@ export function normalizePayload(raw: unknown): SharedPayloadV2 {
   const p: SharedPayloadV2 = {
     v: 2,
     kind,
-    shareId: typeof raw.shareId === 'string' && SHARE_ID_RE.test(raw.shareId) ? raw.shareId : `h:${shortHash(JSON.stringify(raw.items))}`,
+    shareId: typeof raw.shareId === 'string' && SHARE_ID_RE.test(raw.shareId) ? raw.shareId : `h:${shortHash(JSON.stringify(items))}`,
     items,
   };
   if (kind !== 'item' && raw.items.length > MAX_ITEMS) p.total = raw.items.length;
@@ -655,7 +659,7 @@ export function backupToPayload(raw: unknown): SharedPayloadV2 {
     .map((r, i) => coerceItem(r, i))
     .filter((i): i is Item => !!i);
   const collections = Array.isArray(raw.collections)
-    ? raw.collections.map(coerceCollection).filter((c): c is Collection => !!c)
+    ? raw.collections.slice(0, MAX_COLLECTIONS * 2).map(coerceCollection).filter((c): c is Collection => !!c)
     : [];
   // Same backup file → same id, so opening it twice merges.
   const id = `b:${shortHash(`${String(raw.exportedAt ?? '')}|${items.length}|${items.map((i) => i.id).join(',')}`)}`;

@@ -892,3 +892,52 @@ describe('importShare: big shares', () => {
     expect(res.collectionIds).toHaveLength(3);
   });
 });
+
+describe('importShare & importBackup hardening', () => {
+  it('describes field and link changes on update rows in planImport', async () => {
+    const base: SharedPayloadV2 = {
+      v: 2,
+      kind: 'collection',
+      shareId: 'c:diff-test',
+      from: 'Sam',
+      name: 'Trip',
+      items: [
+        { t: 'place', n: 'Original Cafe', u: 'https://good.example/cafe' },
+        { t: 'place', n: 'Secret Bar', k: 'bar1' },
+      ],
+    };
+    await importShare(base);
+    const changed: SharedPayloadV2 = {
+      ...base,
+      items: [
+        { t: 'place', n: 'Renamed Cafe', u: 'https://good.example/cafe', w: { start: '2026-11-10' } },
+        { t: 'place', n: 'Secret Bar', k: 'bar1', u: 'https://other.test/bar' },
+      ],
+    };
+    const preview = await planImport(changed);
+    expect(preview.rows).toEqual(['update', 'update']);
+    expect(preview.rowDiffs['0']).toEqual(['title', 'date']);
+    expect(preview.rowDiffs['1']).toEqual(['link (other.test)']);
+  });
+
+  it('rejects empty, path-like, and prototype-property ids in importBackup', async () => {
+    const base = { type: 'link', title: 'T', tags: [], collectionIds: ['__proto__', 'good-col'], status: 'todo', createdAt: 1, updatedAt: 1 };
+    const res = await importBackup({
+      app: 'magpie',
+      version: 1,
+      collections: [
+        { id: '', name: 'Empty', emoji: '📌', color: '#fff', kind: 'manual', createdAt: 1, updatedAt: 1 },
+        { id: '__proto__', name: 'Proto', emoji: '📌', color: '#fff', kind: 'manual', createdAt: 1, updatedAt: 1 },
+        { id: 'good-col', name: 'Good', emoji: '📌', color: '#fff', kind: 'manual', createdAt: 1, updatedAt: 1 },
+      ],
+      items: [
+        { ...base, id: '' },
+        { ...base, id: 'toString' },
+        { ...base, id: 'bad/id%20' },
+        { ...base, id: 'good-item' },
+      ],
+    });
+    expect(res).toEqual({ items: 1, collections: 1 });
+    expect((await db.items.get('good-item'))?.collectionIds).toEqual(['good-col']);
+  });
+});

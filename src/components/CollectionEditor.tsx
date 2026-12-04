@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { addCollection, allTags, db, updateCollection } from '../lib/db';
 import { plural } from '../lib/format';
 import { useLiveQuery } from '../lib/live';
@@ -18,6 +18,16 @@ interface Props {
   startSmart?: boolean;
 }
 
+function firstGrapheme(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    for (const part of seg.segment(trimmed)) return part.segment;
+  }
+  return [...trimmed].slice(0, 2).join('');
+}
+
 export function CollectionEditor({ open, onClose, collection, startSmart }: Props) {
   const toast = useToast();
   const [name, setName] = useState('');
@@ -25,17 +35,23 @@ export function CollectionEditor({ open, onClose, collection, startSmart }: Prop
   const [color, setColor] = useState(COLLECTION_COLORS[0]);
   const [kind, setKind] = useState<Collection['kind']>('manual');
   const [rules, setRules] = useState<SmartRules>(EMPTY_RULES);
+  const [saving, setSaving] = useState(false);
+  const wasOpen = useRef(false);
 
   const items = useLiveQuery(() => (open ? db.items.toArray() : []), [open]) ?? [];
   const tags = useLiveQuery(() => (open ? allTags() : []), [open]) ?? [];
 
+  // Initialize only when opening so background live-query updates never erase in-progress edits.
   useEffect(() => {
-    if (!open) return;
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opening) return;
     setName(collection?.name ?? '');
     setEmoji(collection?.emoji ?? EMOJIS[Math.floor(Math.random() * EMOJIS.length)]);
     setColor(collection?.color ?? COLLECTION_COLORS[Math.floor(Math.random() * COLLECTION_COLORS.length)]);
     setKind(collection?.kind ?? (startSmart ? 'smart' : 'manual'));
     setRules(collection?.rules ?? EMPTY_RULES);
+    setSaving(false);
   }, [open, collection, startSmart]);
 
   const matches = useMemo(() => (kind === 'smart' ? items.filter((i) => matchesRules(i, rules)) : []), [items, rules, kind]);
@@ -44,16 +60,23 @@ export function CollectionEditor({ open, onClose, collection, startSmart }: Prop
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const save = async () => {
-    if (!canSave) return;
-    const data = { name: name.trim(), emoji, color, kind, rules: kind === 'smart' ? rules : undefined };
-    if (collection) {
-      await updateCollection(collection.id, data);
-      onClose();
-    } else {
-      const created = await addCollection(data);
-      onClose();
-      toast(`Created ${emoji} ${created.name}`);
-      navigate(`/collections/${created.id}`);
+    if (!canSave || saving) return;
+    setSaving(true);
+    try {
+      const data = { name: name.trim(), emoji: emoji || EMOJIS[0], color, kind, rules: kind === 'smart' ? rules : undefined };
+      if (collection) {
+        await updateCollection(collection.id, data);
+        onClose();
+      } else {
+        const created = await addCollection(data);
+        onClose();
+        toast(`Created ${data.emoji} ${created.name}`);
+        navigate(`/collections/${encodeURIComponent(created.id)}`);
+      }
+    } catch (e) {
+      toast(`Couldn't save collection: ${(e as Error | null)?.message ?? 'something went wrong'}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -67,7 +90,7 @@ export function CollectionEditor({ open, onClose, collection, startSmart }: Prop
           <button className="btn outline" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn primary" disabled={!canSave} onClick={save}>
+          <button className="btn primary" disabled={!canSave || saving} onClick={save}>
             {collection ? 'Save' : 'Create'}
           </button>
         </>
@@ -99,7 +122,10 @@ export function CollectionEditor({ open, onClose, collection, startSmart }: Prop
           aria-label="Custom emoji"
           value={EMOJIS.includes(emoji) ? '' : emoji}
           placeholder="✏️"
-          onChange={(e) => e.target.value.trim() && setEmoji([...e.target.value.trim()].slice(0, 2).join(''))}
+          onChange={(e) => {
+            const g = firstGrapheme(e.target.value);
+            setEmoji(g || EMOJIS[0]);
+          }}
         />
       </div>
 

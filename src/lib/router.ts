@@ -24,9 +24,15 @@ export function usePath(): string {
 const depth = (): number => (history.state as { depth?: number } | null)?.depth ?? 0;
 
 export function navigate(path: string, opts: { replace?: boolean } = {}): void {
+  const current = getPath();
+  if (!opts.replace && path === current) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   if (opts.replace) history.replaceState({ depth: depth() }, '', `#${path}`);
   else history.pushState({ depth: depth() + 1 }, '', `#${path}`);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
+  if (path !== current) window.scrollTo(0, 0);
 }
 
 export function goBack(fallback = '/'): void {

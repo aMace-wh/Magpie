@@ -9,7 +9,7 @@ import { currentPosition, directionsLink } from '../lib/geo';
 import { addTiles, L, meIcon, pinIcon } from '../lib/leaflet';
 import { useLiveQuery } from '../lib/live';
 import { flagEmoji, placeLabel } from '../lib/location';
-import { takeMapFocus } from '../lib/mapFocus';
+import { clearMapFocus, peekMapFocus } from '../lib/mapFocus';
 import { navigate } from '../lib/router';
 import { itemsInCollection } from '../lib/smart';
 import { TYPE_INFO, type Item, type StatusFilter } from '../lib/types';
@@ -23,13 +23,17 @@ export function MapScreen() {
   const toast = useToast();
   const all = useLiveQuery(() => db.items.filter((i) => !!i.place).toArray(), []);
   const collections = useLiveQuery(() => db.collections.orderBy('name').toArray(), []) ?? [];
-  // "On my map" from a save: open on the map with its pin selected.
-  const [focusId] = useState(takeMapFocus);
+  // "On my map" from a save: open on the map with its pin selected (peek in render, clear in effect for StrictMode).
+  const [focusId] = useState(peekMapFocus);
   const [view, setView] = useState<View>(focusId ? 'map' : last.view);
   const [status, setStatus] = useState<StatusFilter>(last.status);
   const [collectionId, setCollectionId] = useState(last.collectionId);
   const [selectedId, setSelectedId] = useState<string | null>(focusId ?? null);
   const focus = useRef(focusId);
+
+  useEffect(() => {
+    if (focusId) clearMapFocus(focusId);
+  }, [focusId]);
 
   useEffect(() => {
     Object.assign(last, { view, status, collectionId });
@@ -61,6 +65,8 @@ export function MapScreen() {
     map.current = m;
     return () => {
       map.current = null;
+      layer.current = null;
+      me.current = null;
       // Leaflet ends a zoom animation from a 250 ms timer, which throws if the map is gone by then: let it finish.
       if (zooming) setTimeout(() => m.remove(), 300);
       else m.remove();

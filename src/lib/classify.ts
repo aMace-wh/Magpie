@@ -91,9 +91,10 @@ export function isTrackingParam(url: URL, key: string): boolean {
 /** The link without tracking parameters (unchanged, character for character, when it has none). */
 export function stripTracking(raw: string): string {
   if (!/[?&]/.test(raw)) return raw;
+  const bareWww = /^www\./i.test(raw);
   let u: URL;
   try {
-    u = new URL(raw);
+    u = new URL(bareWww ? `https://${raw}` : raw);
   } catch {
     return raw;
   }
@@ -101,7 +102,8 @@ export function stripTracking(raw: string): string {
   const drop = [...new Set(u.searchParams.keys())].filter((k) => isTrackingParam(u, k));
   if (!drop.length) return raw;
   for (const k of drop) u.searchParams.delete(k);
-  return u.toString();
+  const out = u.toString();
+  return bareWww ? out.replace(/^https:\/\//, '') : out;
 }
 
 const URL_RE_ALL = new RegExp(URL_RE.source, 'gi');
@@ -948,6 +950,19 @@ export function parseLatLng(s: string | null | undefined): Place | undefined {
   return { lat, lng };
 }
 
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+function validCoords(lat: number, lng: number): Place | undefined {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  return { lat, lng };
+}
+
 /** Pulls coordinates and a place name out of Google / Apple / OSM map links and geo: URIs. */
 export function parsePlaceFromUrl(url: string | undefined): { place?: Place; name?: string } {
   if (!url) return {};
@@ -959,22 +974,22 @@ export function parsePlaceFromUrl(url: string | undefined): { place?: Place; nam
   }
 
   if (u.protocol === 'geo:') {
-    const [coords] = decodeURIComponent(u.pathname).split(';');
+    const [coords] = safeDecode(u.pathname).split(';');
     const q = u.searchParams.get('q') ?? undefined;
     const qName = q?.match(/\(([^)]+)\)\s*$/)?.[1];
     const place = parseLatLng(coords) ?? parseLatLng(q?.replace(/\(.*$/, ''));
     return { place: place && (place.lat !== 0 || place.lng !== 0) ? place : undefined, name: qName ?? (q && !parseLatLng(q) ? q : undefined) };
   }
 
-  const path = decodeURIComponent(u.pathname);
+  const path = safeDecode(u.pathname);
   let place: Place | undefined;
   let name: string | undefined;
 
   const pin = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
-  if (pin) place = { lat: Number(pin[1]), lng: Number(pin[2]) };
+  if (pin) place = validCoords(Number(pin[1]), Number(pin[2]));
   if (!place) {
     const at = path.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-    if (at) place = { lat: Number(at[1]), lng: Number(at[2]) };
+    if (at) place = validCoords(Number(at[1]), Number(at[2]));
   }
   for (const key of ['ll', 'q', 'query', 'center', 'destination', 'daddr', 'sll', 'coordinate']) {
     if (place) break;
@@ -983,7 +998,7 @@ export function parsePlaceFromUrl(url: string | undefined): { place?: Place; nam
   if (!place && u.hash) {
     // openstreetmap.org/#map=16/51.5/-0.12
     const osm = u.hash.match(/map=\d+\/(-?\d+\.\d+)\/(-?\d+\.\d+)/);
-    if (osm) place = { lat: Number(osm[1]), lng: Number(osm[2]) };
+    if (osm) place = validCoords(Number(osm[1]), Number(osm[2]));
   }
 
   const named = path.match(/\/(?:place|search)\/([^/@]+)/);

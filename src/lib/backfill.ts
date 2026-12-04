@@ -299,11 +299,12 @@ async function retry(missing: number, pictures: number): Promise<number> {
   const now = Date.now();
   const tries = readJson<Tries>(TRIES_KEY, {});
   const due = (id: string) => {
-    const t = tries[id];
+    const t = Object.hasOwn(tries, id) ? tries[id] : undefined;
     return !t || (t.n < MAX_TRIES && now - t.at >= RETRY_PREVIEW_MS * 2 ** (t.n - 1));
   };
   const items = await db.items.toArray();
   const byId = new Map(items.map((i) => [i.id, i]));
+  const existingIds = new Set(byId.keys());
   const jobs: { item: Item; picture: boolean }[] = items
     .filter((i) => bare(i) && due(i.id))
     .sort((a, b) => b.createdAt - a.createdAt)
@@ -327,8 +328,9 @@ async function retry(missing: number, pictures: number): Promise<number> {
   for (const { item, picture } of jobs) {
     if (!canFetch() || !spend()) break;
     // Marked before asking, so a fetch that never ends (or an app closed meanwhile) isn't repeated on every launch.
-    tries[item.id] = { at: Date.now(), n: (tries[item.id]?.n ?? 0) + 1 };
-    writeJson(TRIES_KEY, pruneTries(tries));
+    const prev = Object.hasOwn(tries, item.id) ? tries[item.id] : undefined;
+    tries[item.id] = { at: Date.now(), n: (prev?.n ?? 0) + 1 };
+    writeJson(TRIES_KEY, pruneTries(tries, existingIds));
     // An automatic title is what the link alone gives ("Instagram reel", "example.com"): a real one may replace it.
     // A date or place is only looked for when the save has none (and enrichItem leaves what the user cleared alone).
     const opts = picture
@@ -338,7 +340,7 @@ async function retry(missing: number, pictures: number): Promise<number> {
     if (fetched) {
       got++;
       delete tries[item.id];
-      writeJson(TRIES_KEY, pruneTries(tries));
+      writeJson(TRIES_KEY, pruneTries(tries, existingIds));
       if (picture) clearBrokenImage(item.id);
     }
   }
@@ -403,10 +405,26 @@ export async function cleanBadPreviews(): Promise<number> {
   return cleaned.length;
 }
 
-/** Drops entries that have used up their tries long ago, so the list can't grow forever. */
-function pruneTries(tries: Tries): Tries {
-  const old = Date.now() - 30 * 86400000;
-  for (const [id, t] of Object.entries(tries)) if (!t || typeof t.at !== 'number' || t.at < old) delete tries[id];
+const MAX_TRIES_STORED = 5000;
+
+/** Drops malformed entries and entries for deleted saves, without resetting live saves' backoff or exhausted tries. */
+function pruneTries(tries: Tries, existingIds?: ReadonlySet<string>): Tries {
+  const kept: [string, { at: number; n: number }][] = [];
+  for (const [id, t] of Object.entries(tries)) {
+    if (!t || typeof t.at !== 'number' || typeof t.n !== 'number') {
+      delete tries[id];
+      continue;
+    }
+    if (existingIds && !existingIds.has(id)) {
+      delete tries[id];
+      continue;
+    }
+    kept.push([id, t]);
+  }
+  if (kept.length > MAX_TRIES_STORED) {
+    kept.sort((a, b) => a[1].at - b[1].at);
+    for (const [id] of kept.slice(0, kept.length - MAX_TRIES_STORED)) delete tries[id];
+  }
   return tries;
 }
 

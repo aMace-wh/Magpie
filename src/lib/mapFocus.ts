@@ -12,6 +12,16 @@ export function showOnMap(itemId: string): void {
   navigate('/map');
 }
 
+/** Reads the pending save to focus without clearing it (safe in React StrictMode render/initializers). */
+export function peekMapFocus(): string | undefined {
+  return pending;
+}
+
+/** Clears the pending focus once the Map screen has committed it in an effect. */
+export function clearMapFocus(itemId?: string): void {
+  if (itemId === undefined || pending === itemId) pending = undefined;
+}
+
 /** The save to focus, once: the next Map screen takes it. */
 export function takeMapFocus(): string | undefined {
   const id = pending;

@@ -4,14 +4,15 @@
   --surface-2: #eeebe4;
   --surface-3: #e4e0d7;
   --text: #16141f;
-  --muted: #6b6879;
-  --faint: #9c98a8;
+  --muted: #575466;
+  --faint: #6f6b7d;
   --border: rgba(22, 20, 31, 0.1);
   --accent: #5b4cf0;
   --accent-soft: rgba(91, 76, 240, 0.12);
   --on-accent: #ffffff;
-  --done: #15935f;
-  --done-soft: rgba(21, 147, 95, 0.12);
+  --done: #117a4f;
+  --on-done: #ffffff;
+  --done-soft: rgba(17, 122, 79, 0.12);
   --danger: #d4243f;
   --star: #f5a623;
   --iridescent: linear-gradient(135deg, #0ea5a4 0%, #5b4cf0 55%, #a855f7 100%);
@@ -32,13 +33,14 @@
     --surface-2: #23202e;
     --surface-3: #2e2a3b;
     --text: #f2f0f7;
-    --muted: #a39fb2;
-    --faint: #6f6b7f;
+    --muted: #aba7bc;
+    --faint: #928da6;
     --border: rgba(255, 255, 255, 0.08);
     --accent: #8c7fff;
     --accent-soft: rgba(140, 127, 255, 0.16);
     --on-accent: #0f0e15;
     --done: #3ccf8e;
+    --on-done: #0a1f15;
     --done-soft: rgba(60, 207, 142, 0.14);
     --danger: #ff5c77;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
@@ -53,13 +55,14 @@
   --surface-2: #23202e;
   --surface-3: #2e2a3b;
   --text: #f2f0f7;
-  --muted: #a39fb2;
-  --faint: #6f6b7f;
+  --muted: #aba7bc;
+  --faint: #928da6;
   --border: rgba(255, 255, 255, 0.08);
   --accent: #8c7fff;
   --accent-soft: rgba(140, 127, 255, 0.16);
   --on-accent: #0f0e15;
   --done: #3ccf8e;
+  --on-done: #0a1f15;
   --done-soft: rgba(60, 207, 142, 0.14);
   --danger: #ff5c77;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
@@ -413,7 +416,7 @@ img {
 
 .btn.done {
   background: var(--done);
-  color: #fff;
+  color: var(--on-done);
 }
 
 .btn.outline {
@@ -770,6 +773,7 @@ img {
 
 .card-badge.done {
   background: var(--done);
+  color: var(--on-done);
 }
 
 /* Done tick on the left, "from Sam" on the right, sharing one row. */
@@ -1204,7 +1208,12 @@ dialog.sheet::backdrop {
 .sheet-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px 20px 20px;
+}
+
+.sheet-body:last-child {
+  padding-bottom: calc(20px + var(--safe-bottom));
 }
 
 .sheet-foot {
@@ -1436,6 +1445,12 @@ dialog.sheet::backdrop {
   resize: none;
   outline: none;
   overflow: hidden;
+  border-radius: 6px;
+}
+
+.item-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .item-meta {
@@ -1622,6 +1637,8 @@ dialog.sheet::backdrop {
 }
 
 .map-screen .leaflet-container {
+  isolation: isolate;
+  z-index: 0;
   width: 100%;
   height: 100%;
   background: var(--surface-2);

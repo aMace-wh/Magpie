@@ -72,7 +72,12 @@ async function getJson(url: string, signal?: AbortSignal, timeoutMs = TIMEOUT_MS
   const onAbort = () => ctrl.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { accept: 'application/json' } });
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      referrerPolicy: 'no-referrer',
+      credentials: 'omit',
+      headers: { accept: 'application/json' },
+    });
     if (!res.ok) throw new PreviewProblem(res.status === 429 ? 'limited' : 'failed');
     return await res.json();
   } catch (e) {

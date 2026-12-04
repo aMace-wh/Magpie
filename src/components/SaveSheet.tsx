@@ -61,10 +61,10 @@ const shareOf = last((text) => parseShareInput(text, { bare: false }));
 const dateOf = last((text) => findWhen(text));
 const hintsOf = last((text) => locationHints(text, 3));
 
-/** Reloads Magpie and reopens this sheet with the same draft (and id), the way shared links arrive. */
+/** Reloads Magpie and reopens this sheet with the same draft (and id), keeping private text in sessionStorage. */
 function reloadWithDraft(draft: UnsavedDraft) {
   rememberDraft(draft);
-  const params = new URLSearchParams({ text: draft.text, draft: draft.id });
+  const params = new URLSearchParams({ draft: draft.id });
   if (draft.collectionIds[0]) params.set('collection', draft.collectionIds[0]);
   const url = new URL(location.href);
   url.search = `?${params}`;
@@ -128,7 +128,7 @@ export function SaveSheet({ open, initial, collectionId, draft, onClose }: Props
   // the first write was only held up (say, behind another tab) and lands later.
   const draftId = useRef('');
 
-  const collections = useLiveQuery(() => db.collections.orderBy('createdAt').toArray(), []) ?? [];
+  const collections = useLiveQuery(() => (open ? db.collections.orderBy('createdAt').toArray() : []), [open]) ?? [];
   const knownTags = useLiveQuery(() => (open ? allTags() : []), [open]) ?? NO_TAGS;
   // Stable props, so typing doesn't redraw the parts of the form it doesn't change.
   const tagSuggestions = useMemo(() => knownTags.map((t) => t.tag), [knownTags]);
@@ -322,7 +322,7 @@ export function SaveSheet({ open, initial, collectionId, draft, onClose }: Props
   const alreadySaved = (id: string, mine: number) => {
     confirmDraft(id);
     if (session.current === mine) onClose();
-    toast('Already in your Magpie', { label: 'View', onClick: () => navigate(`/item/${id}`) });
+    toast('Already in your Magpie', { label: 'View', onClick: () => navigate(`/item/${encodeURIComponent(id)}`) });
   };
 
   const save = async () => {
@@ -385,11 +385,19 @@ export function SaveSheet({ open, initial, collectionId, draft, onClose }: Props
     if (session.current === mine) onClose();
     toast(`Saved ${TYPE_INFO[item.type].emoji} ${item.title.length > 32 ? `${item.title.slice(0, 30)}…` : item.title}`, {
       label: 'View',
-      onClick: () => navigate(`/item/${item.id}`),
+      onClick: () => navigate(`/item/${encodeURIComponent(item.id)}`),
     });
     // Fetch the preview in the background; the save is already safe.
     void enrichItem(item.id, kept.enrich).catch(() => {});
   };
+
+  if (!open) {
+    return (
+      <Sheet open={false} title="Save to Magpie" onClose={onClose}>
+        {null}
+      </Sheet>
+    );
+  }
 
   return (
     <>
@@ -445,7 +453,7 @@ export function SaveSheet({ open, initial, collectionId, draft, onClose }: Props
               }}
             />
           </div>
-          {'clipboard' in navigator && 'readText' in navigator.clipboard && (
+          {typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function' && (
             <button className="btn small outline" style={{ marginTop: 8 }} onClick={paste}>
               <ClipboardPaste size={16} /> Paste from clipboard
             </button>

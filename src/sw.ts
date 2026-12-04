@@ -39,6 +39,7 @@ cleanupOutdatedCaches();
 // Share target: other apps POST title / text / url / file to ./share-target
 
 const INBOX_MAX_AGE = 24 * 60 * 60 * 1000;
+const INBOX_MAX_ENTRIES = 5;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 const scopeUrl = (path = './') => new URL(path, self.registration.scope).href;
@@ -48,13 +49,20 @@ const field = (form: FormData, name: string) => {
   return typeof v === 'string' ? v.trim() : '';
 };
 
-/** Drops files that were shared but never opened. */
-async function purgeInbox(cache: Cache) {
+/** Drops expired shared files and caps the inbox size so storage cannot be exhausted. */
+async function purgeInbox(cache: Cache, reserve = 0) {
   const now = Date.now();
+  const kept: { req: Request; t: number }[] = [];
   for (const req of await cache.keys()) {
     const key = new URL(req.url).pathname.split('/').pop() ?? '';
     const t = inboxKeyTime(key);
     if (!Number.isFinite(t) || now - t > INBOX_MAX_AGE) await cache.delete(req);
+    else kept.push({ req, t });
+  }
+  const limit = Math.max(0, INBOX_MAX_ENTRIES - reserve);
+  if (kept.length > limit) {
+    kept.sort((a, b) => a.t - b.t);
+    for (const old of kept.slice(0, kept.length - limit)) await cache.delete(old.req);
   }
 }
 
@@ -70,7 +78,7 @@ async function receiveShare(request: Request): Promise<Response> {
   if (file && file.size <= MAX_FILE_BYTES) {
     try {
       const cache = await caches.open(INBOX_CACHE);
-      await purgeInbox(cache);
+      await purgeInbox(cache, 1);
       const key = newInboxKey();
       const headers = { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'shared.magpie.json') };
       await cache.put(new Request(scopeUrl(`./${INBOX_PATH}${key}`)), new Response(file, { headers }));
@@ -95,7 +103,16 @@ async function receiveShare(request: Request): Promise<Response> {
   return Response.redirect(target.href, 303);
 }
 
-registerRoute(({ url, sameOrigin }) => sameOrigin && isShareTarget(url), ({ request }) => receiveShare(request), 'POST');
+// Only accept browser/OS navigations (Web Share Target) and reject cross-site background POSTs (CSRF).
+registerRoute(
+  ({ url, sameOrigin, request }) =>
+    sameOrigin &&
+    isShareTarget(url) &&
+    request.mode === 'navigate' &&
+    request.headers.get('Sec-Fetch-Site') !== 'cross-site',
+  ({ request }) => receiveShare(request),
+  'POST',
+);
 
 // A GET to ./share-target (older manifests / direct visits): back to the app, keeping the query.
 registerRoute(
@@ -118,7 +135,7 @@ registerRoute(
     cacheName: 'map-tiles',
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true }),
+      new ExpirationPlugin({ maxEntries: 150, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true }),
     ],
   }),
 );
@@ -132,7 +149,7 @@ registerRoute(
     cacheName: 'thumbnails',
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 365, purgeOnQuotaError: true }),
+      new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 365, purgeOnQuotaError: true }),
     ],
   }),
 );

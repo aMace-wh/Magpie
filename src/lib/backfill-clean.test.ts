@@ -194,4 +194,16 @@ describe('the next previews of those saves', () => {
     expect(after.title).toBe('Night market crawl');
     expect(after.previewIssue).toBeUndefined();
   });
+
+  it('keeps exhausted preview retries from resetting after 30 days while pruning deleted items', async () => {
+    const dead = await addItem({ type: 'link', title: 'dead.example', url: 'https://dead.example/404' });
+    await addItem({ type: 'link', title: 'live.example', url: 'https://live.example/post' });
+    const old = Date.now() - 45 * 86400_000;
+    storage.setItem(TRIES_KEY, JSON.stringify({ [dead.id]: { at: old, n: 8 }, 'deleted-id': { at: old, n: 8 } }));
+    const fetch = microlink({ title: 'Live', description: 'Recovered', image: { url: 'https://live.example/img.jpg' }, publisher: 'Live' });
+    await retryPreviews({ missing: 5, pictures: 0 });
+    // Only `live` was fetched; `dead` stayed exhausted (not reset by a 30-day prune) and `deleted-id` was pruned.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(Object.keys(tries())).toEqual([dead.id]);
+  });
 });

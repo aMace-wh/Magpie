@@ -81,17 +81,17 @@ describe('extractWhen: single dates', () => {
 
   it('offers, rather than trusts, a date whose weekday does not match', () => {
     // 12 Oct 2026 is a Monday: probably an old post (it was a Saturday in 2024).
-    const clash = findWhen('Sat 12 Oct 7:30pm');
+    const clash = f('Sat 12 Oct 7:30pm');
     expect(clash?.when).toEqual({ start: '2026-10-12T19:30', source: 'Sat 12 Oct 7:30pm' });
     expect(clash?.confidence).toBe('low');
-    expect(findWhen('Sat 10 Oct 7:30pm')?.confidence).toBe('high');
-    expect(findWhen('Wed 14/10 8pm')?.confidence).toBe('high');
-    expect(findWhen('Thu 14/10 8pm')?.confidence).toBe('low');
-    expect(findWhen('until Sat 5 Jan')?.confidence).toBe('low');
-    expect(findWhen('Sat 16 – Sun 18 October')?.confidence).toBe('low');
-    expect(findWhen('Fri 16 – Sun 18 October')?.confidence).toBe('high');
-    expect(findWhen('Mon 12 Oct – Fri 16 Oct')?.confidence).toBe('high');
-    expect(findWhen('Sat 12 Oct – Fri 16 Oct')?.confidence).toBe('low');
+    expect(f('Sat 10 Oct 7:30pm')?.confidence).toBe('high');
+    expect(f('Wed 14/10 8pm')?.confidence).toBe('high');
+    expect(f('Thu 14/10 8pm')?.confidence).toBe('low');
+    expect(f('until Sat 5 Jan')?.confidence).toBe('low');
+    expect(f('Sat 16 – Sun 18 October')?.confidence).toBe('low');
+    expect(f('Fri 16 – Sun 18 October')?.confidence).toBe('high');
+    expect(f('Mon 12 Oct – Fri 16 Oct')?.confidence).toBe('high');
+    expect(f('Sat 12 Oct – Fri 16 Oct')?.confidence).toBe('low');
     // A date that agrees with its weekday wins over one that doesn't.
     expect(se('Sat 12 Oct 7:30pm, or Tue 20 Oct')).toEqual({ start: '2026-10-20', end: undefined });
   });
@@ -141,8 +141,8 @@ describe('extractWhen: relative days and weekdays', () => {
 
   it('prefers named dates over loose words', () => {
     expect(se('Made this today — next one is Sat 17 Oct')).toEqual({ start: '2026-10-17', end: undefined });
-    expect(findWhen('Made this today')?.confidence).toBe('low');
-    expect(findWhen('Sat 17 Oct')?.confidence).toBe('high');
+    expect(f('Made this today')?.confidence).toBe('low');
+    expect(f('Sat 17 Oct')?.confidence).toBe('high');
   });
 });
 

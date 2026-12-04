@@ -420,12 +420,14 @@ async function getJson(url: string, signal: AbortSignal, timeoutMs: number): Pro
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,
+      referrerPolicy: 'no-referrer',
+      credentials: 'omit',
       headers: { accept: 'application/json', 'accept-language': language() },
     });
     if (!res.ok) {
       const message = `Place search failed (${res.status})`;
-      // Rate-limited or the service is struggling: worth backing off.
-      throw res.status === 429 || res.status >= 500 ? trouble(message) : new Error(message);
+      // Rate-limited, blocked or the service is struggling: worth backing off.
+      throw res.status === 403 || res.status === 429 || res.status >= 500 ? trouble(message) : new Error(message);
     }
     try {
       return await res.json();

@@ -35,10 +35,14 @@ interface SaveRequest {
  * brought back after reloading Magpie to get its storage working (with its id and collection).
  * A friend's Magpie link opens the import screen instead of the save sheet.
  */
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
 function takeSharedInput(): SaveRequest | undefined {
   const params = new URLSearchParams(window.location.search);
   const input = { title: params.get('title'), text: params.get('text'), url: params.get('url') };
-  if (!input.title && !input.text && !input.url) return undefined;
+  const rawDraft = params.get('draft') ?? undefined;
+  const draft = rawDraft && SAFE_ID_RE.test(rawDraft) ? rawDraft : undefined;
+  if (!input.title && !input.text && !input.url && !draft) return undefined;
   // Not `bare`: a single word shared from another app is something to save, not a share.
   const payload = parseShareInput([input.url, input.text, input.title].filter(Boolean).join('\n'), { bare: false });
   history.replaceState(null, '', `${window.location.pathname}${window.location.hash || '#/'}`);
@@ -46,9 +50,10 @@ function takeSharedInput(): SaveRequest | undefined {
     navigate(`/import/${payload}`, { replace: true });
     return undefined;
   }
-  const draft = params.get('draft') ?? undefined;
-  const collectionId = params.get('collection') ?? undefined;
-  return { initial: input, ...(draft && { draft }), ...(collectionId && { collectionId }) };
+  const rawCol = params.get('collection') ?? undefined;
+  const collectionId = rawCol && SAFE_ID_RE.test(rawCol) ? rawCol : undefined;
+  const hasInitial = !!(input.title || input.text || input.url);
+  return { ...(hasInitial && { initial: input }), ...(draft && { draft }), ...(collectionId && { collectionId }) };
 }
 
 // Read once at startup (not inside a component, which may render twice).
@@ -168,13 +173,15 @@ export function App() {
           </ErrorBoundary>
         </main>
       </div>
-      <SaveSheet
-        open={!!save}
-        initial={save?.initial}
-        collectionId={save?.collectionId}
-        draft={save?.draft}
-        onClose={() => setSave(null)}
-      />
+      <ErrorBoundary resetKey={save ? 'open' : 'closed'}>
+        <SaveSheet
+          open={!!save}
+          initial={save?.initial}
+          collectionId={save?.collectionId}
+          draft={save?.draft}
+          onClose={() => setSave(null)}
+        />
+      </ErrorBoundary>
       <UpdatePrompt />
     </ToastProvider>
   );

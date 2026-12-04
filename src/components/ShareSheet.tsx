@@ -1,7 +1,7 @@
 import { Copy, FileDown, Mail, MessageCircle, MessageSquareText, Send, Share2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { plural } from '../lib/format';
-import { getSettings, setSettings } from '../lib/settings';
+import { getSettings, setSettings, useSettings } from '../lib/settings';
 import {
   appUrl,
   MAX_SHARE_ITEMS,
@@ -361,8 +361,9 @@ export function ShareSheet({ open, onClose, target }: Props) {
 }
 
 function SummaryThumb({ image, emoji, tint }: { image?: string; emoji: string; tint?: string }) {
+  const { previews } = useSettings();
   const [broken, setBroken] = useState(false);
-  const safe = image && /^https?:\/\//i.test(image) && !broken ? image : undefined;
+  const safe = previews && image && /^https?:\/\//i.test(image) && !broken ? image : undefined;
   const color = tint && /^#[0-9a-f]{3,8}$/i.test(tint) ? tint : undefined;
   return (
     <div className="ss-thumb" style={color ? { background: `color-mix(in srgb, ${color} 22%, var(--surface))` } : undefined}>

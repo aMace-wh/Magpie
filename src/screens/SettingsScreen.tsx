@@ -60,8 +60,11 @@ export function SettingsScreen() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
+  const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
+
   const restore = async (f: File) => {
     try {
+      if (f.size > MAX_BACKUP_BYTES) throw new Error('That backup file is too large (over 50 MB).');
       const res = await importBackup(JSON.parse(await f.text()));
       toast(`Restored ${plural(res.items, 'save')} and ${plural(res.collections, 'collection')}`);
     } catch (e) {
@@ -74,6 +77,17 @@ export function SettingsScreen() {
     await clearAll();
     // Unsaved drafts too (text from failed saves, kept for a retry).
     clearDrafts();
+    // Remove Magpie local caches/metadata and runtime SW caches so deleted saves leave no traces on disk.
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('magpie:') && key !== 'magpie:settings') localStorage.removeItem(key);
+      }
+    } catch {
+      // Storage unavailable.
+    }
+    if (typeof caches !== 'undefined') {
+      await Promise.allSettled(['thumbnails', 'map-tiles', 'magpie-inbox'].map((name) => caches.delete(name)));
+    }
     toast('Everything deleted');
   };
 

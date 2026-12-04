@@ -515,11 +515,32 @@ export async function importShare(payload: SharedPayloadV2 | SharedCollection, o
   return result;
 }
 
+function describeChanges(before: Item, after: Item): string[] {
+  const notes: string[] = [];
+  if (before.url !== after.url) {
+    const oldHost = before.url ? (() => { try { return new URL(before.url).hostname.replace(/^www\./, ''); } catch { return ''; } })() : '';
+    const newHost = after.url ? (() => { try { return new URL(after.url).hostname.replace(/^www\./, ''); } catch { return ''; } })() : '';
+    if (oldHost && newHost && oldHost !== newHost) notes.push(`link (${oldHost} → ${newHost})`);
+    else if (newHost) notes.push(`link (${newHost})`);
+    else notes.push('link');
+  }
+  if (before.title !== after.title) notes.push('title');
+  if (before.type !== after.type) notes.push('kind');
+  if (JSON.stringify(before.place) !== JSON.stringify(after.place)) notes.push('location');
+  if (JSON.stringify(before.when) !== JSON.stringify(after.when)) notes.push('date');
+  if (JSON.stringify(before.tags) !== JSON.stringify(after.tags)) notes.push('tags');
+  if (before.description !== after.description || before.sharedText !== after.sharedText) notes.push('details');
+  if (before.image !== after.image) notes.push('picture');
+  return notes;
+}
+
 export type ImportRowStatus = 'new' | 'update' | 'have';
 
 export interface ImportPreview {
   /** Per item in payload.items: new save, update (an earlier import your friend has changed since), or already in your library. */
   rows: ImportRowStatus[];
+  /** Human-readable list of changed fields for each `'update'` row, keyed by row index string. */
+  rowDiffs: Record<string, string[]>;
   /** Row key → key of an earlier row with the same link. Such rows show as "have": one save, linked twice. */
   sameAs: Record<string, string>;
   counts: Record<ImportRowStatus, number>;
@@ -538,7 +559,14 @@ export async function planImport(payload: SharedPayloadV2): Promise<ImportPrevie
   const data = normalizePayload(payload);
   const sender = safeText(data.from?.trim(), 60);
   const lib = indexLibrary(await db.items.toArray(), data.shareId);
-  const preview: ImportPreview = { rows: [], sameAs: {}, counts: { new: 0, update: 0, have: 0 }, existingByKey: {}, own: await isOwnShare(data.shareId) };
+  const preview: ImportPreview = {
+    rows: [],
+    rowDiffs: Object.create(null) as Record<string, string[]>,
+    sameAs: Object.create(null) as Record<string, string>,
+    counts: { new: 0, update: 0, have: 0 },
+    existingByKey: Object.create(null) as Record<string, Collection>,
+    own: await isOwnShare(data.shareId),
+  };
   if (data.kind === 'collection') preview.existing = await findSharedCollection(data.shareId);
   if (data.kind === 'library') {
     for (const key of [...(data.collections ?? []).map((c) => c.key), LOOSE_KEY]) {
@@ -552,7 +580,7 @@ export async function planImport(payload: SharedPayloadV2): Promise<ImportPrevie
     if (data.kind === 'collection') return !preview.existing;
     if (data.kind !== 'library') return false;
     const keys = inc.collectionKeys.filter((k) => known.has(k));
-    return (keys.length ? keys : [LOOSE_KEY]).some((k) => !preview.existingByKey[k]);
+    return (keys.length ? keys : [LOOSE_KEY]).some((k) => !Object.hasOwn(preview.existingByKey, k));
   };
   const incoming = data.items.map((s, i) => toIncoming(s, i, sender));
   let existingItem: Item | undefined;
@@ -560,8 +588,13 @@ export async function planImport(payload: SharedPayloadV2): Promise<ImportPrevie
     if (r.status === 'dup') preview.sameAs[String(i)] = String(r.of);
     let status: ImportRowStatus = r.status === 'dup' ? 'have' : r.status;
     if (r.status === 'update' || r.status === 'have') existingItem ??= r.item;
-    // Nothing changed on your friend's side since you added it: it's simply saved.
-    if (r.status === 'update' && !changed(r.item, mergeShared(r.item, incoming[i])) && !makesCollection(incoming[i])) status = 'have';
+    if (r.status === 'update') {
+      const merged = mergeShared(r.item, incoming[i]);
+      const diff = describeChanges(r.item, merged);
+      // Nothing changed on your friend's side since you added it: it's simply saved.
+      if (!changed(r.item, merged) && !makesCollection(incoming[i])) status = 'have';
+      else if (diff.length) preview.rowDiffs[String(i)] = diff;
+    }
     preview.counts[status]++;
     return status;
   });
@@ -634,6 +667,16 @@ export async function exportBackup(): Promise<Backup> {
   return { app: 'magpie', version: 1, exportedAt: new Date().toISOString(), items, collections };
 }
 
+const MAX_BACKUP_ITEMS = 50_000;
+const MAX_BACKUP_COLLECTIONS = 2_000;
+const MAX_BACKUP_ITEM_COLLECTIONS = 200;
+const BACKUP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/;
+const FORBIDDEN_IDS = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
+
+function safeBackupId(v: unknown): v is string {
+  return typeof v === 'string' && BACKUP_ID_RE.test(v) && !FORBIDDEN_IDS.has(v);
+}
+
 /** Merges a backup into the current library. Items/collections with the same id are overwritten. */
 export async function importBackup(raw: unknown): Promise<{ items: number; collections: number }> {
   const data = raw as Partial<Backup>;
@@ -642,7 +685,8 @@ export async function importBackup(raw: unknown): Promise<{ items: number; colle
   }
   const now = Date.now();
   const collections: Collection[] = data.collections
-    .filter((c) => c && typeof c.id === 'string')
+    .slice(0, MAX_BACKUP_COLLECTIONS)
+    .filter((c) => c && safeBackupId(c.id))
     .map((c) => {
       const col: Collection = {
         id: c.id,
@@ -667,7 +711,8 @@ export async function importBackup(raw: unknown): Promise<{ items: number; colle
       return col;
     });
   const items: Item[] = data.items
-    .filter((i) => i && typeof i.id === 'string')
+    .slice(0, MAX_BACKUP_ITEMS)
+    .filter((i) => i && safeBackupId(i.id))
     .map((i) => {
       const item: Item = {
         id: i.id,
@@ -680,7 +725,9 @@ export async function importBackup(raw: unknown): Promise<{ items: number; colle
         siteName: safeText(i.siteName, 100),
         source: safeSource(i.source),
         tags: safeTags(i.tags),
-        collectionIds: Array.isArray(i.collectionIds) ? i.collectionIds.filter((c): c is string => typeof c === 'string') : [],
+        collectionIds: Array.isArray(i.collectionIds)
+          ? [...new Set(i.collectionIds.filter(safeBackupId))].slice(0, MAX_BACKUP_ITEM_COLLECTIONS)
+          : [],
         status: i.status === 'done' ? 'done' : 'todo',
         rating: safeRating(i.rating),
         review: safeText(i.review, 20000),

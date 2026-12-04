@@ -229,10 +229,14 @@ export function ImportView({ data, link }: { data: SharedPayloadV2; link?: strin
   if (data.kind === 'library' && data.collections?.length) lead += ` in ${plural(data.collections.length, 'collection')}`;
 
   let update: string | undefined;
+  const singleDiff = single ? preview?.rowDiffs['0'] : undefined;
   if (preview?.existing) update = `Update “${preview.existing.name}” from ${sender ?? 'your friend'} — ${newCount} new`;
   else if (existingCols.length) update = `Updates ${plural(existingCols.length, 'collection')} you added before — ${newCount} new`;
-  else if (single && preview?.rows[0] === 'update') update = 'You added this before — it will be updated';
-  else if (single && preview?.rows[0] === 'have') update = 'Already in your Magpie';
+  else if (single && preview?.rows[0] === 'update') {
+    update = singleDiff?.length
+      ? `You added this before — updates ${singleDiff.join(', ')}`
+      : 'You added this before — it will be updated';
+  } else if (single && preview?.rows[0] === 'have') update = 'Already in your Magpie';
 
   const alreadyHave = single && preview?.rows[0] === 'have' && preview.existingItem;
   const count = single ? 1 : selected.size;
@@ -333,7 +337,10 @@ export function ImportView({ data, link }: { data: SharedPayloadV2; link?: strin
                   <RowThumb s={s} images={previews} />
                   <span className="grow">
                     <span className="t">{s.n}</span>
-                    <span className="s">{rowMeta(s)}</span>
+                    <span className="s">
+                      {rowMeta(s)}
+                      {status === 'update' && preview?.rowDiffs[k]?.length ? ` · Changes ${preview.rowDiffs[k].join(', ')}` : ''}
+                    </span>
                   </span>
                   {status !== 'new' && <span className={status === 'have' ? 'pill done imp-state' : 'pill imp-state'}>{status === 'have' ? 'Saved' : 'Update'}</span>}
                 </button>

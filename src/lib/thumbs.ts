@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { safeUrl } from './classify';
 import { db, onItemsDeleted, THUMB_GRACE_MS, type ThumbRow } from './db';
 import { isTimeout, withTimeout } from './dbHealth';
-import { getSettings } from './settings';
+import { getSettings, useSettings } from './settings';
 import type { Item } from './types';
 import { whenIdle } from './warmup';
 
@@ -203,14 +203,14 @@ function localUrl(e: Entry): string {
   return e.url;
 }
 
-/** The best source for a save's picture: its copy, else the link, else an older copy, else nothing (''). */
-function pick(e: Entry | undefined, remote: string | undefined): string {
+/** The best source for a save's picture: its copy, else the link (when previews are on), else an older copy, else nothing (''). */
+function pick(e: Entry | undefined, remote: string | undefined, allowRemote = true): string {
   if (!remote) return '';
   if (!e || e.row === undefined) return WAIT;
   const { row } = e;
   if (row && row.src === remote && e.shown !== remote) return localUrl(e);
-  if (!e.failed.has(remote)) return remote;
-  // The link doesn't work any more, but there's a copy of the save's earlier picture.
+  if (allowRemote && !e.failed.has(remote)) return remote;
+  // The link doesn't work any more (or remote previews are off), but there's a copy on this device.
   return row ? localUrl(e) : '';
 }
 
@@ -356,14 +356,16 @@ export interface ThumbView {
 /** React hook: a save's picture (its copy on this device first), or whether it's still being looked up. */
 export function useThumb(item: Pick<Item, 'id' | 'image'>): ThumbView {
   const { id } = item;
+  const { previews } = useSettings();
   const remote = safeUrl(item.image);
   const shown = !!remote;
   // Looked up as the card renders rather than once it's on screen: the copy comes sooner.
   if (shown) lookUp(id);
   const subscribe = useCallback((listener: () => void) => (shown ? watch(id, listener) : noop), [id, shown]);
-  const snapshot = () => pick(entries.get(id), remote);
+  const snapshot = () => pick(entries.get(id), remote, previews);
   const s = useSyncExternalStore(subscribe, snapshot, snapshot);
-  return s === WAIT ? { link: remote, waiting: true } : { src: s || undefined, link: remote, waiting: false };
+  const link = previews ? remote : undefined;
+  return s === WAIT ? { link, waiting: true } : { src: s || undefined, link, waiting: false };
 }
 
 /** React hook: the best source to show for a save's picture (the link itself while its copy is looked up). */
@@ -389,6 +391,13 @@ export function thumbFailed(id: string, src: string): void {
       return;
     }
   }
+  // Drop any cached opaque error response (403/404/500) from the SW thumbnail cache so it doesn't stick for a year.
+  if (typeof caches !== 'undefined') {
+    void caches
+      .open(THUMB_CACHE)
+      .then((c) => c.delete(src))
+      .catch(() => undefined);
+  }
   void markBrokenUnlessCopy(id);
 }
 
@@ -404,9 +413,11 @@ export function thumbShown(id: string, src: string): void {
   whenIdle(() => void keepNow(id, src), { timeout: 5000 });
 }
 
-// Back online: links that failed get another try.
+// Back online: links and CDNs that failed during a drop get another try.
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
+    noCors.clear();
+    tried.clear();
     for (const e of entries.values()) {
       if (!e.failed.size) continue;
       e.failed.clear();
