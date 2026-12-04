@@ -51,14 +51,17 @@ export function UnpackSheet({ item, open, onClose }: Props) {
 
   const cloudEndpoint = configuredCloudEndpoint();
   const [usage, setUsage] = useState(() => getCloudUnpackUsage());
+  const itemRef = useRef(item);
+  itemRef.current = item;
 
-  // Reset sheet state whenever opened for an item.
+  // Reset sheet state only when opened (or switching to a different save), not on background updates to the same save.
   useEffect(() => {
     if (!open) return;
-    const draft = unpackItem(item);
+    const current = itemRef.current;
+    const draft = unpackItem(current);
     setSourceText(draft.sourceText);
     setShowSource(!draft.sourceText.trim());
-    setKind(item.plan?.kind ?? draft.plan?.kind ?? planKindForItem(item.type, draft.sourceText));
+    setKind(current.plan?.kind ?? draft.plan?.kind ?? planKindForItem(current.type, draft.sourceText));
     setMode(draft.recommended);
     setCloudPlan(undefined);
     setCloudSpots(undefined);
@@ -66,17 +69,19 @@ export function UnpackSheet({ item, open, onClose }: Props) {
     setServingsOverride(draft.plan?.servings ? String(draft.plan.servings) : '');
     setSelectedSpots(new Set(draft.spots.map((s) => s.id)));
     setCollectionTarget('__new__');
-    setNewColName(item.title);
+    setNewColName(current.title);
     setUsage(getCloudUnpackUsage());
-  }, [open, item]);
+  }, [open, item.id]);
 
   useEffect(() => () => cloudCtrl.current?.abort(), []);
 
   const parsedDraft = useMemo(() => {
     const draft = unpackItem(item, { text: sourceText, forceKind: kind });
-    const spots = extractPlaceSpots(item.title, sourceText, item.tags, item.type);
+    const spots = extractPlaceSpots(item.title, sourceText, item.tags, item.type, {
+      lenient: mode === 'spots' || sourceText !== initialText,
+    });
     return { ...draft, spots };
-  }, [item, sourceText, kind]);
+  }, [item, sourceText, kind, mode, initialText]);
 
   const activePlan = useMemo(() => {
     const base = cloudPlan ?? parsedDraft.plan;

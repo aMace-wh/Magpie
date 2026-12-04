@@ -249,7 +249,12 @@ function parseRecipe(text: string): ActionPlan | undefined {
 
   for (const raw of lines) {
     const trimmed = raw.trim();
-    if (!trimmed || HASHTAG_LINE_RE.test(trimmed)) continue;
+    if (!trimmed) continue;
+    if (HASHTAG_LINE_RE.test(trimmed)) {
+      // Hashtag block usually ends the social caption, so anything appended after (e.g. a short user note) isn't a step.
+      section = 'auto';
+      continue;
+    }
 
     // Inline heading like "Ingredients: pasta, lemon, garlic"
     const inlineIng = /^(?:ingredients?|you(?:'|’)?ll\s+need|材料|食材)\s*[:：]\s*(.+)$/i.exec(trimmed);
@@ -330,7 +335,12 @@ function parseWorkout(text: string): ActionPlan | undefined {
 
   for (const raw of lines) {
     const trimmed = raw.trim();
-    if (!trimmed || HASHTAG_LINE_RE.test(trimmed)) continue;
+    if (!trimmed) continue;
+    if (HASHTAG_LINE_RE.test(trimmed)) {
+      // Hashtag block usually ends the social caption, so anything appended after (e.g. a short user note) isn't a step.
+      section = 'auto';
+      continue;
+    }
 
     const inlineGear = /^(?:equipment|gear|you(?:'|’)?ll\s+need|what\s+you\s+need)\s*[:：]\s*(.+)$/i.exec(trimmed);
     if (inlineGear) {
@@ -498,13 +508,14 @@ export function extractPlaceSpots(
   text: string,
   tags: string[] = [],
   itemType?: Item['type'],
+  opts: { lenient?: boolean } = {},
 ): ExtractedSpot[] {
   const cityHint = inferCityHint(title, text, tags);
   const lines = text.split(/\r?\n/);
   const spots: ExtractedSpot[] = [];
   const seen = new Set<string>();
 
-  const looksLikePlaceGuide = LIST_PLACE_TITLE_RE.test(title) || LIST_PLACE_TITLE_RE.test(text) || itemType === 'place';
+  const looksLikePlaceGuide = opts.lenient || LIST_PLACE_TITLE_RE.test(title) || LIST_PLACE_TITLE_RE.test(text) || itemType === 'place';
 
   for (const raw of lines) {
     const trimmed = raw.trim();

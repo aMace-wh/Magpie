@@ -183,7 +183,7 @@ export async function addSampleData(): Promise<void> {
         'Save this for your next trip to Kyoto ☕✨',
         '1. % Arabica Higashiyama — iconic latte near Yasaka Pagoda, go right at 8am',
         '2. Weekenders Coffee Tominokoji — tucked behind a tiny car park, best pour-over in town',
-        '3. Kurasu Kyoto Stand — minimalist matcha espresso near Kyoto Station',
+        '3. Kurasu — minimalist matcha espresso near Kyoto Station',
         '4. Walden Woods Kyoto — all-white minimalist roastery with chai and canelés',
         '#kyoto #japan #coffee #japantravel',
       ].join('\n'),

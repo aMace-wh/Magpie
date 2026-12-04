@@ -195,7 +195,16 @@ async function geocodeSplitSpots(items: Item[], spots: ExtractedSpot[]): Promise
     try {
       const results = await searchPlaces(query, undefined, { priority: 'background' });
       const best = results[0];
-      if (!best) continue;
+      if (!best) {
+        // Nominatim answered cleanly with no match: clear locatePending so the UI doesn't spin on "Locating…" forever.
+        await db.items.update(item.id, (row) => {
+          if (row.locatePending) {
+            delete row.locatePending;
+            row.updatedAt = Date.now();
+          }
+        });
+        continue;
+      }
       await db.items.update(item.id, (row) => {
         // Never overwrite if the user already set a place manually.
         if (row.place || row.edited?.includes('place')) return;

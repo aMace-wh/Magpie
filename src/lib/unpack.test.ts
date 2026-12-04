@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addItem, clearAll, db } from './db';
+import { addSampleData } from './samples';
 import { exportBackup, importBackup } from './transfer';
 import { buildShoppingList, extractPlaceSpots, formatShoppingListText, scaleSupplyDetail, unpackItem } from './unpack';
 import { addPlanEntry, clearPlan, removePlanEntry, resetPlanProgress, savePlan, setPlanEntriesDone, splitSpotsToItems, togglePlanEntry } from './unpackActions';
@@ -291,5 +292,52 @@ describe('unpack persistence, multi-spot split and backups', () => {
     // Next month resets automatically.
     const nextMonth = new Date('2027-01-02T12:00:00Z');
     expect(getCloudUnpackUsage(nextMonth).used).toBe(0);
+  });
+
+  it('sample library items unpack cleanly through every advertised test flow', async () => {
+    await addSampleData();
+    const items = await db.items.toArray();
+
+    const orzo = items.find((i) => i.title === 'Creamy one-pot lemon orzo')!;
+    expect(orzo).toBeDefined();
+    const orzoDraft = unpackItem(orzo);
+    expect(orzoDraft.recommended).toBe('plan');
+    expect(orzoDraft.plan?.kind).toBe('recipe');
+    expect(orzoDraft.plan?.servings).toBe(2);
+    expect(orzoDraft.plan?.duration).toBe('20 min');
+    expect(orzoDraft.plan?.supplies).toHaveLength(7);
+    expect(orzoDraft.plan?.steps).toHaveLength(4);
+
+    const kyoto = items.find((i) => i.title === '4 hidden coffee spots in Kyoto')!;
+    expect(kyoto).toBeDefined();
+    const kyotoDraft = unpackItem(kyoto);
+    expect(kyotoDraft.recommended).toBe('spots');
+    expect(kyotoDraft.spots).toHaveLength(4);
+    expect(kyotoDraft.spots.every((s) => s.cityHint === 'Kyoto')).toBe(true);
+
+    const workout = items.find((i) => i.title === '30 min full body dumbbell workout')!;
+    expect(workout).toBeDefined();
+    const workoutDraft = unpackItem(workout);
+    expect(workoutDraft.recommended).toBe('plan');
+    expect(workoutDraft.plan?.kind).toBe('workout');
+    expect(workoutDraft.plan?.supplies.map((s) => s.text)).toEqual(['Dumbbells', 'Yoga mat']);
+    expect(workoutDraft.plan?.steps).toHaveLength(5);
+
+    const gifts = items.find((i) => i.title === 'Gift ideas for Sam')!;
+    expect(gifts).toBeDefined();
+    const giftsDraft = unpackItem(gifts);
+    expect(giftsDraft.recommended).toBe('plan');
+    expect(giftsDraft.plan?.kind).toBe('checklist');
+    expect(giftsDraft.plan?.steps).toHaveLength(3);
+
+    // Lenient paste-to-unpack on a bare/untitled save works with numbered places.
+    const pastedSpots = extractPlaceSpots(
+      'Untitled',
+      '1. Dishoom — great breakfast\n2. Borough Market — Saturday lunch',
+      [],
+      'link',
+      { lenient: true },
+    );
+    expect(pastedSpots.map((s) => s.name)).toEqual(['Dishoom', 'Borough Market']);
   });
 });
